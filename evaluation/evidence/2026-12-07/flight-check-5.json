@@ -1,0 +1,77 @@
+{
+  "kind": "scripted_simulator_check",
+  "started_utc": "2026-12-07T04:30:34.535996+00:00",
+  "uri": "udp://127.0.0.1:19850",
+  "steps": [
+    {
+      "action": {
+        "name": "takeoff",
+        "arguments": {
+          "height": 0.5
+        },
+        "note": ""
+      },
+      "ok": true,
+      "message": "CrazySim takeoff reached 0.55 m.",
+      "duration_seconds": 6.535051098999247,
+      "before": [
+        1.1402121922413772e-13,
+        -9.308297188592718e-12,
+        0.01991577073931694
+      ],
+      "after": [
+        1.1934985606146947e-13,
+        -9.703108976022445e-12,
+        0.5502393245697021
+      ],
+      "controller_telemetry": {
+        "stateEstimate.x": 1.1934985606146947e-13,
+        "stateEstimate.y": -9.703108976022445e-12,
+        "stateEstimate.z": 0.5502393245697021,
+        "ctrltarget.z": 0.500002384185791,
+        "motor.m1": 34634,
+        "supervisor.info": 30
+      }
+    },
+    {
+      "action": {
+        "name": "move_to_waypoint",
+        "arguments": {
+          "x": 0.5,
+          "y": 0.0,
+          "z": 0.5
+        },
+        "note": ""
+      },
+      "ok": false,
+      "message": "CrazySim action failed: Position did not reach the commanded state; latest pose=(0.8329445719718933, -0.002086533233523369, 0.019891249015927315)",
+      "duration_seconds": 25.02550713099845,
+      "before": [
+        1.1934985606146947e-13,
+        -9.703108976022445e-12,
+        0.5502393245697021
+      ],
+      "after": [
+        0.8329445719718933,
+        -0.002086533233523369,
+        0.019891249015927315
+      ],
+      "controller_telemetry": {
+        "stateEstimate.x": 0.8329445719718933,
+        "stateEstimate.y": -0.002086533233523369,
+        "stateEstimate.z": 0.019891249015927315,
+        "ctrltarget.z": 0.0,
+        "motor.m1": 0,
+        "supervisor.info": 164
+      },
+      "waypoint_error_m": 0.5842609471785429
+    }
+  ],
+  "passed": false,
+  "initial_position": [
+    1.1402121922413772e-13,
+    -9.308297188592718e-12,
+    0.01991577073931694
+  ],
+  "error": "CrazySim action failed: Position did not reach the commanded state; latest pose=(0.8329445719718933, -0.002086533233523369, 0.019891249015927315)"
+}

@@ -1,0 +1,36 @@
+{
+  "kind": "scripted_simulator_check",
+  "started_utc": "2026-12-06T15:26:54.184040+00:00",
+  "uri": "udp://127.0.0.1:19850",
+  "steps": [
+    {
+      "action": {
+        "name": "takeoff",
+        "arguments": {
+          "height": 0.5
+        },
+        "note": ""
+      },
+      "ok": false,
+      "message": "CrazySim action failed: Position did not reach the commanded state; latest pose=(1.530983049754034e-13, -1.2616187608505136e-11, 0.019908294081687927)",
+      "duration_seconds": 25.000556359998882,
+      "before": [
+        2.1271221275261792e-13,
+        -1.7497168644520222e-11,
+        0.019908102229237556
+      ],
+      "after": [
+        1.530983049754034e-13,
+        -1.2616187608505136e-11,
+        0.019908294081687927
+      ]
+    }
+  ],
+  "passed": false,
+  "initial_position": [
+    2.1271221275261792e-13,
+    -1.7497168644520222e-11,
+    0.019908102229237556
+  ],
+  "error": "CrazySim action failed: Position did not reach the commanded state; latest pose=(1.530983049754034e-13, -1.2616187608505136e-11, 0.019908294081687927)"
+}

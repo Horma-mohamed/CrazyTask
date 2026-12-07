@@ -1,0 +1,8 @@
+{
+  "kind": "local_planner_contract_check",
+  "model": "llama3:latest",
+  "input": "mock observation",
+  "flight_executed": false,
+  "error": "Model request failed (TimeoutError)",
+  "duration_seconds": 90.33037249976769
+}

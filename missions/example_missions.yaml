@@ -1,0 +1,17 @@
+- id: find_medkit_return_home
+  text: "Find the MedKit marker, inspect it, return to Home, and land."
+  target_name: MedKit
+  home_name: Home
+  expected_terminal: success
+
+- id: unknown_target
+  text: "Find the Workshop and return to Home."
+  target_name: Workshop
+  home_name: Home
+  expected_terminal: reject_before_takeoff
+
+- id: target_absent
+  text: "Find MedKit, and return Home if it is not present."
+  target_name: MedKit
+  home_name: Home
+  expected_terminal: safe_incomplete

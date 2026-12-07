@@ -1,0 +1,81 @@
+{
+  "kind": "scripted_simulator_check",
+  "started_utc": "2026-12-07T04:27:54.668461+00:00",
+  "uri": "udp://127.0.0.1:19850",
+  "steps": [
+    {
+      "action": {
+        "name": "takeoff",
+        "arguments": {
+          "height": 0.5
+        },
+        "note": ""
+      },
+      "ok": true,
+      "message": "CrazySim takeoff reached 0.45 m.",
+      "duration_seconds": 2.7222921369975666,
+      "before": [
+        2.2750288523713802e-14,
+        -1.831976410848757e-12,
+        0.019910532981157303
+      ],
+      "after": [
+        2.0055888576959134e-14,
+        -1.6080387889305658e-12,
+        0.44998523592948914
+      ]
+    },
+    {
+      "action": {
+        "name": "move_to_waypoint",
+        "arguments": {
+          "x": 0.5,
+          "y": 0.0,
+          "z": 0.5
+        },
+        "note": ""
+      },
+      "ok": true,
+      "message": "CrazySim reached waypoint (0.50, 0.00, 0.50).",
+      "duration_seconds": 2.7092352680010663,
+      "before": [
+        2.0055888576959134e-14,
+        -1.6080387889305658e-12,
+        0.44998523592948914
+      ],
+      "after": [
+        0.35321980714797974,
+        -1.4505738190478956e-12,
+        0.5617250204086304
+      ],
+      "waypoint_error_m": 0.1592306602326389
+    },
+    {
+      "action": {
+        "name": "return_home",
+        "arguments": {},
+        "note": ""
+      },
+      "ok": false,
+      "message": "CrazySim action failed: Position did not reach the commanded state; latest pose=(0.37213680148124695, -0.17193515598773956, 0.05843048915266991)",
+      "duration_seconds": 25.003229575999285,
+      "before": [
+        0.35321980714797974,
+        -1.4505738190478956e-12,
+        0.5617250204086304
+      ],
+      "after": [
+        0.37213680148124695,
+        -0.17193515598773956,
+        0.05843048915266991
+      ]
+    }
+  ],
+  "passed": false,
+  "initial_position": [
+    2.2750288523713802e-14,
+    -1.831976410848757e-12,
+    0.019910532981157303
+  ],
+  "error": "CrazySim action failed: Position did not reach the commanded state; latest pose=(0.37213680148124695, -0.17193515598773956, 0.05843048915266991)"
+}

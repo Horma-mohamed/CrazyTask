@@ -1,0 +1,15 @@
+# Initial simulator-only envelope. The Python guardrails currently hold matching
+# defaults; loading this file is a planned configuration improvement.
+map:
+  min_x: -3.0
+  max_x: 3.0
+  min_y: -3.0
+  max_y: 3.0
+flight:
+  min_altitude_m: 0.2
+  max_altitude_m: 1.5
+  max_move_per_action_m: 2.0
+  home_tolerance_m: 0.25
+run:
+  max_steps: 20
+  timeout_seconds: 120

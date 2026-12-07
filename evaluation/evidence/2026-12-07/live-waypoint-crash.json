@@ -1,0 +1,79 @@
+{
+  "kind": "scripted_simulator_check",
+  "started_utc": "2026-12-07T10:54:05.896165+00:00",
+  "uri": "udp://127.0.0.1:19850",
+  "controller": "firmware default",
+  "mass_kg": null,
+  "steps": [
+    {
+      "action": {
+        "name": "takeoff",
+        "arguments": {
+          "height": 0.5
+        },
+        "note": ""
+      },
+      "ok": true,
+      "message": "CrazySim takeoff reached 0.52 m.",
+      "duration_seconds": 2.9051996289999806,
+      "before": [
+        1.858480952682609e-13,
+        -1.528188339761094e-11,
+        0.019910462200641632
+      ],
+      "after": [
+        1.875177937189429e-13,
+        -1.5420394128273784e-11,
+        0.5150152444839478
+      ],
+      "controller_telemetry": {
+        "stateEstimate.x": 1.875177937189429e-13,
+        "stateEstimate.y": -1.5420394128273784e-11,
+        "stateEstimate.z": 0.5150152444839478,
+        "ctrltarget.z": 0.500001072883606,
+        "motor.m1": 39511,
+        "supervisor.info": 30
+      }
+    },
+    {
+      "action": {
+        "name": "move_to_waypoint",
+        "arguments": {
+          "x": 0.5,
+          "y": 0.0,
+          "z": 0.5
+        },
+        "note": ""
+      },
+      "ok": false,
+      "message": "CrazySim action failed: Simulator reports a tumbled or locked drone; reset the simulator before retrying",
+      "duration_seconds": 2.6053345589971286,
+      "before": [
+        1.875177937189429e-13,
+        -1.5420394128273784e-11,
+        0.5150152444839478
+      ],
+      "after": [
+        0.2881762385368347,
+        -0.07184009253978729,
+        -0.13773536682128906
+      ],
+      "controller_telemetry": {
+        "stateEstimate.x": 0.2881762385368347,
+        "stateEstimate.y": -0.07184009253978729,
+        "stateEstimate.z": -0.13773536682128906,
+        "ctrltarget.z": 0.0,
+        "motor.m1": 0,
+        "supervisor.info": 164
+      },
+      "waypoint_error_m": 0.6758229819347765
+    }
+  ],
+  "passed": false,
+  "initial_position": [
+    1.858480952682609e-13,
+    -1.528188339761094e-11,
+    0.019910462200641632
+  ],
+  "error": "CrazySim action failed: Simulator reports a tumbled or locked drone; reset the simulator before retrying"
+}

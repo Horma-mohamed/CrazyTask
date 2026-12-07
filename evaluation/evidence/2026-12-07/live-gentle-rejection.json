@@ -1,0 +1,53 @@
+{
+  "kind": "scripted_simulator_check",
+  "started_utc": "2026-12-07T10:59:38.278251+00:00",
+  "uri": "udp://127.0.0.1:19850",
+  "controller": "firmware default",
+  "mass_kg": null,
+  "waypoint_distance_m": 0.2,
+  "move_speed_mps": 0.05,
+  "settle_seconds": 3.0,
+  "steps": [
+    {
+      "action": {
+        "name": "takeoff",
+        "arguments": {
+          "height": 0.5
+        },
+        "note": ""
+      },
+      "ok": true,
+      "message": "CrazySim takeoff reached 0.57 m.",
+      "duration_seconds": 3.0066542310014484,
+      "before": [
+        3.0373810020953296e-13,
+        -2.4812775098470574e-11,
+        0.019913814961910248
+      ],
+      "after": [
+        3.0104019862857434e-13,
+        -2.4614438959291718e-11,
+        0.5734730958938599
+      ],
+      "controller_telemetry": {
+        "stateEstimate.x": 3.0104019862857434e-13,
+        "stateEstimate.y": -2.4614438959291718e-11,
+        "stateEstimate.z": 0.5734730958938599,
+        "ctrltarget.z": 0.500000536441803,
+        "motor.m1": 30869,
+        "supervisor.info": 30
+      }
+    }
+  ],
+  "passed": false,
+  "initial_position": [
+    3.0373810020953296e-13,
+    -2.4812775098470574e-11,
+    0.019913814961910248
+  ],
+  "error": "waypoint exceeds the configured maximum movement per action",
+  "recovery": {
+    "ok": true,
+    "message": "CrazySim landing completed."
+  }
+}
