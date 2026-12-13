@@ -46,6 +46,11 @@ class SafetyGate:
             if any(not isinstance(v, (int, float)) or isinstance(v, bool) for v in values):
                 return False, "move_to_waypoint requires numeric x, y, and z"
             x, y, z = values
+            if "yaw_rad" in args:
+                yaw = args["yaw_rad"]
+                if (not isinstance(yaw, (int, float)) or isinstance(yaw, bool)
+                        or not math.isfinite(yaw) or not -math.pi <= yaw <= math.pi):
+                    return False, "waypoint yaw_rad must be within -pi to pi radians"
             if not self.limits.min_x <= x <= self.limits.max_x or not self.limits.min_y <= y <= self.limits.max_y:
                 return False, "waypoint is outside the configured map bounds"
             if not self.limits.min_altitude <= z <= self.limits.max_altitude:

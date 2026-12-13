@@ -13,6 +13,46 @@ from crazytask.providers.transport import request_json
 class OperatorDecision:
     reply: str
     action: ProposedAction | None
+    circle_radius: float | None = None
+
+
+class SmolCommandProvider:
+    """Translate one utterance into an intent; geometry stays in Python."""
+
+    def __init__(self, model):
+        self.model = model
+
+    def interpret(self, utterance, observation, history):
+        import math
+
+        moves = {"right": (1, 0), "left": (-1, 0), "forward": (0, 1), "back": (0, -1)}
+        intents = ["circle", "takeoff", "land", "return_home", *moves, "clarify"]
+        schema = {"type": "object", "properties": {
+            "intent": {"type": "string", "enum": intents},
+            "meters": {"type": "number"}}, "required": ["intent", "meters"],
+            "additionalProperties": False}
+        prompt = ('Translate one simulated flight command into JSON. meters is the requested radius, '
+                  'height or displacement in metres. Use clarify for missing measurements, multiple '
+                  'commands or unsupported requests. Examples: "fly a circle of radius 0.7 m" -> '
+                  '{"intent":"circle","meters":0.7}; "move left 20 cm" -> {"intent":"left","meters":0.2}; '
+                  '"land" -> {"intent":"land","meters":0}; "go home" -> {"intent":"return_home","meters":0}. '
+                  f'Operator command: {utterance}')
+        result = self.model.ask("operator", prompt, schema=schema)
+        intent, meters = result.get("intent"), result.get("meters")
+        if intent == "clarify" or intent not in intents:
+            return OperatorDecision("Please give one flight command and a distance when needed.", None)
+        if intent in ("land", "return_home"):
+            return OperatorDecision(intent, ProposedAction(ActionName(intent)))
+        if type(meters) not in (int, float) or not math.isfinite(meters) or meters <= 0:
+            raise ValueError("A positive distance in metres is required.")
+        if intent == "circle":
+            return OperatorDecision(f"One horizontal circle, radius {meters:g} m.", None, meters)
+        if intent == "takeoff":
+            return OperatorDecision(f"Take off to {meters:g} m.", ProposedAction(ActionName.TAKEOFF, {"height": meters}))
+        x, y, z = observation.position
+        dx, dy = moves[intent]
+        return OperatorDecision(f"Move {intent} {meters:g} m.", ProposedAction(ActionName.MOVE_TO_WAYPOINT,
+                                {"x": x + meters * dx, "y": y + meters * dy, "z": z}))
 
 
 class HTTPCommandProvider:

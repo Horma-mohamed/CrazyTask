@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 import argparse
+import math
+import os
+import sys
+from dataclasses import replace
 
 from crazytask.cli import _load_project_env
-from crazytask.providers.operator_llm import HTTPCommandProvider
+from crazytask.providers.operator_llm import HTTPCommandProvider, SmolCommandProvider
 from crazytask.core.models import ActionName, ProposedAction
 from crazytask.safety.guardrails import SafetyGate
 from crazytask.simulators.crazysim_adapter import CrazySimAdapter
@@ -27,7 +31,10 @@ class OperatorConsole:
         if utterance.strip().lower() in {"status", "where are you?"}:
             return f"Position {observation.position} m; airborne={observation.airborne}."
         decision = self.provider.interpret(utterance, observation, self.history)
-        if decision.action is None:
+        observation = self.tools.observe(self.target_name, include_image=False)
+        if decision.circle_radius is not None:
+            outcome = self.fly_circle(decision.circle_radius, observation)
+        elif decision.action is None:
             outcome = "No flight action proposed."
         else:
             allowed, reason = self.gate.validate(decision.action, observation)
@@ -40,6 +47,33 @@ class OperatorConsole:
                              "action": decision.action.to_dict() if decision.action else None,
                              "outcome": outcome})
         return f"LLM: {decision.reply}\nController: {outcome}"
+
+    def fly_circle(self, radius, state):
+        # Start on the perimeter. A center one radius to the left makes the
+        # first motion forward and the last waypoint the starting position.
+        if not state.airborne:
+            return "Take off before requesting a circle."
+        x, y, z = state.position
+        route = []
+        predicted = state
+        for step in range(1, 17):
+            angle = math.tau * step / 16
+            point = (x + radius * (math.cos(angle) - 1), y + radius * math.sin(angle), z)
+            action = ProposedAction(ActionName.MOVE_TO_WAYPOINT, dict(zip("xyz", point)))
+            allowed, reason = self.gate.validate(action, predicted)
+            if not allowed:
+                return f"Circle rejected before movement: {reason}"
+            route.append(action)
+            predicted = replace(predicted, position=point)
+        for step, action in enumerate(route, 1):
+            state = self.tools.observe(self.target_name, include_image=False)
+            allowed, reason = self.gate.validate(action, state)
+            if not allowed:
+                return f"Circle stopped before waypoint {step}: {reason}"
+            ok, message = self.tools.execute(action, self.target_name)
+            if not ok:
+                return f"Circle stopped at waypoint {step}: {message}"
+        return "Completed all 16 circle waypoints."
 
     def recover(self) -> None:
         """Return and land on console exit without asking the LLM."""
@@ -56,9 +90,26 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Talk to the local LLM to control a simulated drone")
     parser.add_argument("--simulator", choices=("mock", "crazysim"), default="mock")
     parser.add_argument("--target", default="MedKit")
+    parser.add_argument("--provider", choices=("smolvlm", "configured"), default="configured")
+    parser.add_argument("--t350-stable", action="store_true",
+                        help="Use the tuned T350 controller for live CrazySim commands")
     args = parser.parse_args()
-    backend = MockCrazyflieSimulator() if args.simulator == "mock" else CrazySimAdapter()
-    console = OperatorConsole(HTTPCommandProvider.from_environment(), CrazyflieTools(backend), args.target)
+    if args.provider == "smolvlm":
+        from crazytask.smolvlm_trial import SmolVLMTrial
+        interpreter = sys.executable if os.name == "nt" else "/mnt/c/Python313/python.exe"
+        provider = SmolCommandProvider(SmolVLMTrial(interpreter))
+    else:
+        provider = HTTPCommandProvider.from_environment()
+    try:
+        backend = (MockCrazyflieSimulator() if args.simulator == "mock"
+                   else CrazySimAdapter(t350_stable=args.t350_stable,
+                                        startup_status=lambda message: print(message, flush=True)))
+    except KeyboardInterrupt:
+        print("Console startup cancelled before flight commands.")
+        return
+    except (RuntimeError, OSError) as exc:
+        parser.exit(1, f"Could not start the flight console: {exc}\n")
+    console = OperatorConsole(provider, CrazyflieTools(backend), args.target)
     print(f"Connected to {args.simulator}. World directions: right +x, forward +y. "
           "Type status, or exit to quit.")
     try:

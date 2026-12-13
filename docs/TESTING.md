@@ -1,5 +1,147 @@
 # Testing CrazyTask
 
+## Flight-control campaign (December 12, 2026)
+
+Run control trials **without a model** first. In WSL, from the project folder
+with `~/projects/CrazyTask-env` activated, start a fresh simulator for each
+trial in terminal 1:
+
+```bash
+python -m crazytask.launch_simulator --viewer --no-camera --physics-dt 0.002 --pin-cores
+```
+
+The 640 × 400 CrazyTask window shows the drone's motion and altitude. Here
+`--no-camera` only disables the simulated drone's camera image stream; it does
+not disable the viewer. In terminal 2, use the T350 controller profile and
+select one maneuver:
+
+```bash
+taskset -c 4 python -m crazytask.control_trials hover --t350-stable
+taskset -c 4 python -m crazytask.control_trials straight --t350-stable
+taskset -c 4 python -m crazytask.control_trials lateral --t350-stable
+taskset -c 4 python -m crazytask.control_trials reversal --t350-stable
+taskset -c 4 python -m crazytask.control_trials square --t350-stable
+taskset -c 4 python -m crazytask.control_trials circle --t350-stable
+```
+
+Restart terminal 1's simulator between commands, especially after any fall or
+locked state. Each trial saves measured pose, attitude, controller thrust,
+individual motor outputs, minimum prelanding altitude, and any failure to a
+JSON file under `results/`. Every route includes takeoff, a hover, and landing.
+The circle consists of 16 short segments. Requested movement speed defaults to
+0.10 m/s; it sets trajectory duration and does not cap measured speed.
+On this 8-core WSL setup, `taskset -c 4` gives the flight-test client a core
+separate from the firmware, physics, relay, and viewer drawing processes.
+
+The six initial fresh-instance trials without the viewer each passed once. Their lowest
+recorded altitude after takeoff and before landing was 0.496 m across the six
+runs; no run reported a tumble or lock. These are initial simulator results,
+not a guarantee across all routes, speeds, scenes, or computer loads. The
+square and circle had failed before the yaw-gain change. Opposing motor pairs
+alternated between near-zero and saturation in the failing square trace, which
+supports yaw-controller saturation as the immediate in-flight failure mode.
+At the original 0.001 s physics step, the firmware connection also timed out
+or logged a receive-queue assertion. The 0.002 s step changes the simulator's
+sensor update rate, so record it when comparing results.
+
+With the viewer enabled, a separate 16-segment circle passed and landed using
+the commands above. An earlier visible circle attempt timed out at waypoint 14
+without losing altitude, and another visible attempt encountered stale
+telemetry during takeoff. Viewer-enabled success therefore has less evidence
+than the headless campaign; repeat runs before claiming a reliability rate.
+
+To test model inference and the camera under the same flight profile, start:
+
+```bash
+python -m crazytask.launch_simulator --viewer --scene missions/smolvlm_scene.xml --camera-fps 1 --physics-dt 0.002 --pin-cores
+```
+
+Then, in another WSL terminal:
+
+```bash
+taskset -c 4 python -m crazytask.smolvlm_trial --t350-stable --record-trace --output results/control-smolvlm-visible.json
+```
+
+This visible MedKit trial passed with guardrails enabled. The current trial still
+uses a fixed 0.35 m approach waypoint; SmolVLM identifies the marker and
+chooses the bounded mission stage. It does not demonstrate general visual
+distance estimation or arbitrary natural-language flight. See
+`evaluation/evidence/2026-12-12/control-campaign.md` for the measured summary.
+
+### Bounded MedKit search (experimental)
+
+The separate search trial places the MedKit at a chosen location, including
+outside the drone camera's initial view. Generate a scene in the project folder:
+
+```bash
+python -m crazytask.medkit_scene left --output results/medkit-left.xml
+```
+
+`center`, `right`, and `random --seed 4` are also available. The adjacent
+`.truth.json` records the actual location for evaluation; the agent does not
+read it. Start a fresh visible simulator in terminal 1:
+
+```bash
+python -m crazytask.launch_simulator --viewer --scene results/medkit-left.xml --camera-fps 1 --physics-dt 0.002 --pin-cores
+```
+
+In terminal 2, with the same virtual environment active:
+
+```bash
+taskset -c 4 python -m crazytask.medkit_search_trial --output results/medkit-search-left.json
+```
+
+The trial first rotates to scan, asks SmolVLM whether the white-cross marker is
+visible, estimates bearing from its image position, and combines that with the
+simulated forward range sensor to estimate the target location. A local planner
+then requests short approach and orbit waypoints inside its configured flight
+region. Its orbit radius is presently a fixed conservative value, **not** a
+size estimate from SmolVLM. The VLM does not command motor power or choose
+each waypoint. The search is a finite scan, not a complete map or obstacle
+avoidance system. Keep the scene free of other obstacles for this trial.
+The orbit keeps one heading during translation; it does not keep the MedKit
+centered in the camera through the whole circle. The harness skips camera
+requests during those telemetry-only movements.
+
+The estimated center and the true center can differ because the range ray may
+hit an edge of the box while the camera sees the marker nearer its center.
+Compare `estimated_target_xy` in the run JSON with the scene's `.truth.json`.
+Use the recorded `flight_trace`, `controller_trace`, and action events to check
+whether the orbit completed without altitude loss. A failed run may still
+return and land during recovery; inspect the run `status`, not just the landing.
+The final inspection camera frame is saved beside the JSON as `.inspect.jpg`
+when the run reaches that phase.
+
+Landing now commands a five-second descent to 0.025 m before stopping the
+motors. One visible landing test stopped the motor near 0.025 m rather than
+cutting it at 0.12 m; this does not yet establish repeated reliability.
+
+In the December 13 left-target trials, the VLM plus camera and range sensor
+found the initially off-camera MedKit. One steady-heading run completed all 16
+orbit waypoints with a minimum in-flight altitude of 0.498 m, then failed its
+inspection check because the phase transition had no image. That transition
+was corrected. A later repeat fell during approach while the firmware was
+still holding its preceding waypoint. This is an unresolved flight stability
+failure; the complete search-inspect-return mission has **not** passed yet.
+The firmware log from that run repeatedly reported `Kalman prediction rate off`
+and also reported the stabilizer loop rate off. This points to simulator/firmware
+timing as a contributor, though it does not by itself prove the precise cause
+of the fall. Keep the run JSON, simulator process logs, and viewer recording
+when investigating controller timing.
+
+The separate operator console can let SmolVLM read a **distance you state** in
+the command. Start the no-camera simulator shown at the beginning of this
+section, then launch this from terminal 2:
+
+```bash
+taskset -c 4 python -m crazytask.operator_console --simulator crazysim --provider smolvlm --t350-stable
+```
+
+For example, enter `take off to 0.5 meters`, `fly a circle of radius 0.35 m`,
+then `land`. In one live run on December 12, SmolVLM extracted the 0.35 m radius,
+the local controller completed all 16 circle waypoints, and landing completed.
+The number came from the operator's words, not an image-based distance estimate.
+
 ## Which checks actually fly?
 
 | Check | Uses CrazySim? | Moves a drone? |
@@ -10,7 +152,7 @@
 | `python -m crazytask.diagnostics --fly` in WSL | Yes, if CrazySim is running | Yes. It commands takeoff, a waypoint, return, and landing. |
 | `python -m crazytask.operator_console --simulator crazysim` in WSL | Yes, if CrazySim and an LLM are reachable | Yes, for each approved command. |
 
-The 18 unit tests do **not** start CrazySim. A passing unit suite does not
+The 23 unit tests do **not** start CrazySim and have no drone window. A passing unit suite does not
 establish that the drone can fly. The real flight check is separate because it
 requires the WSL simulator, consumes time, and can fail for physics or firmware
 reasons that a mock cannot represent.
@@ -43,12 +185,57 @@ rightward move of 0.4 m; subsequent mock telemetry was `(0.4, 0.0, 0.5)`.
 This verifies one local text LLM control path through the safety gate and mock
 backend. It does not establish a stable CrazySim flight or visual perception.
 
-The broader software suite currently has 18 passing checks, grouped in
-`test_mission_and_safety.py`, `test_agent_loop.py`, `test_runtime.py`, and
-`test_operator_console.py`. See the [codebase guide](CODEBASE_GUIDE.md) for
+The broader software suite currently has 23 passing checks, including
+`test_control_trials.py` and `test_medkit_approach.py`. See the
+[codebase guide](CODEBASE_GUIDE.md) for
 what each group verifies.
 
 ## Live simulator flight check
+
+### Reproduce the visible MedKit hover on WSL
+
+From the project folder in Ubuntu, activate the CrazyTask environment and run:
+
+```bash
+python -m crazytask.launch_simulator --viewer --camera-fps 2 --scene missions/smolvlm_scene.xml --physics-dt 0.002 --pin-cores
+```
+
+Keep that window open. In a second Ubuntu terminal in the same folder and
+environment, run the settings used for the 37.9 g T350 simulation:
+
+```bash
+export CRAZYSIM_CONTROLLER=2 CRAZYSIM_MASS_KG=0.0379
+taskset -c 4 python -m crazytask.diagnostics --fly --t350-stable --hover-only --settle-seconds 15
+```
+
+The WSL window displays the simulated body position and height. Its renderer receives pose
+updates from the running physics process. The diagnostic independently samples
+the firmware position estimate throughout the hover and checks that it stays
+within 0.15 m of the requested position. To capture the first ground and airborne
+frames, set `CRAZYTASK_VIEWER_CAPTURES` to an absolute output directory in the
+launcher terminal before starting the simulator.
+
+For an independent SmolVLM trial, restart the simulator with the same launcher
+command and run this from the terminal with the controller settings:
+
+```bash
+taskset -c 4 python -m crazytask.smolvlm_trial --t350-stable --output results/visible-smolvlm-test.json
+```
+
+### Other connection and flight checks
+
+For the straight-on MedKit clearance experiment, launch the supplied
+`missions/smolvlm_scene.xml` scene and run the following in the flight terminal:
+
+```bash
+taskset -c 4 python -m crazytask.diagnostics --fly --medkit-approach --t350-stable
+```
+
+The forward range sensor measures the first surface along its ray. This test
+assumes the drone faces the unobstructed panel along +X. It aims for a 0.30 m
+sensor-to-surface distance and accepts a three-second hold within 0.05 m of
+that distance at a measured speed of at most 0.05 m/s. The camera and SmolVLM
+are optional for this deterministic flight.
 
 Run the project inside the same Ubuntu WSL distribution as CrazySim. The simulator
 listens on Ubuntu's loopback address at `udp://127.0.0.1:19850`. The source remains
@@ -57,19 +244,19 @@ in the Windows project folder and is exposed to Ubuntu under `/mnt/c`.
 ```bash
 cd /mnt/c/Users/Hp/Documents/Codex/2026-12-05/he/outputs/CrazyTask
 source ~/projects/CrazyTask-env/bin/activate
-python -m crazytask.launch_simulator --no-camera
+python -m crazytask.launch_simulator --viewer --no-camera --physics-dt 0.002 --pin-cores
 ```
 
 Keep that terminal open, then activate the same environment in a second Ubuntu
 terminal in the project folder. The launcher uses the existing CrazySim checkout,
-enables its camera, starts the image relay, and writes component logs to `results/`.
-Use `--viewer --no-camera` to request a visible drone window, though the viewer
-may slow the simulator on this machine. Close an existing single-drone instance
+opens a live drone window, starts the image relay, and writes component logs to
+`results/`. `--no-camera` disables camera images for this telemetry-only check;
+the viewer remains visible. Close an existing single-drone instance
 before using this launcher because both use the same ports.
 
 ```bash
 python -m crazytask.diagnostics
-python -m crazytask.diagnostics --fly --output results/my-live-flight.json
+taskset -c 4 python -m crazytask.diagnostics --fly --t350-stable --output results/my-live-flight.json
 ```
 
 The first command checks position telemetry. The flight check takes off to 0.5 m,
@@ -85,7 +272,7 @@ If takeoff succeeds but the 0.5 m waypoint causes a crash, stop and restart
 the simulator before a separate, gentler trial:
 
 ```bash
-python -m crazytask.diagnostics --fly --waypoint-distance 0.2 --move-speed 0.05 --settle-seconds 3 --output results/gentle-live-flight.json
+taskset -c 4 python -m crazytask.diagnostics --fly --t350-stable --waypoint-distance 0.2 --move-speed 0.05 --settle-seconds 3 --output results/gentle-live-flight.json
 ```
 
 The recorded distance, speed, and pause make the two trials comparable. A
@@ -104,7 +291,7 @@ To isolate whether the drone can hold a hover without any horizontal command,
 restart the simulator and run this first:
 
 ```bash
-python -m crazytask.diagnostics --fly --hover-only --settle-seconds 3 --output results/hover-only.json
+taskset -c 4 python -m crazytask.diagnostics --fly --t350-stable --hover-only --settle-seconds 3 --output results/hover-only.json
 ```
 
 Inspect `after_settle` and the landing step in that JSON. A stable hover and
@@ -114,7 +301,9 @@ On December 7, 2026, a fresh headless CrazySim instance passed the telemetry
 check. The subsequent live flight check **failed at takeoff**: altitude remained
 near 0.02 m for 25 seconds, motor output stayed at zero, and no waypoint command
 was reached. The measured [live flight result](../evaluation/evidence/2026-12-07/live-takeoff-failure.json)
-records this failure. The simulator control path therefore still needs repair.
+records this historical failure. The December 12 control campaign above uses
+revised simulator timing and controller gains and should be used for current
+flight checks.
 Another live run reached 0.52 m after takeoff, then crashed during the 0.5 m
 horizontal move. Its [flight record](../evaluation/evidence/2026-12-07/live-waypoint-crash.json)
 shows the vehicle at approximately `(0.29, -0.07, -0.14)` m when the simulator

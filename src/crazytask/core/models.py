@@ -63,6 +63,9 @@ class PerceptionSnapshot:
     target_confirmed: bool = False
     estimated_target_position: tuple[float, float, float] | None = None
     confidence: float = 0.0
+    target_bearing_rad: float | None = None
+    front_range_m: float | None = None
+    heading_rad: float | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -79,6 +82,9 @@ class PerceptionSnapshot:
             "target_confirmed": self.target_confirmed,
             "estimated_target_position": self.estimated_target_position,
             "confidence": self.confidence,
+            "target_bearing_rad": self.target_bearing_rad,
+            "front_range_m": self.front_range_m,
+            "heading_rad": self.heading_rad,
         }
 
 

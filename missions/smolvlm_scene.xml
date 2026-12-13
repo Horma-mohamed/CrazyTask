@@ -1,0 +1,15 @@
+<mujoco model="CrazyTask MedKit test">
+  <option integrator="RK4" density="1.225" viscosity="1.8e-5" timestep="0.001"/>
+  <compiler inertiafromgeom="false" autolimits="true"/>
+  <statistic center="0.5 0 0.5" extent="1.5"/>
+  <visual><headlight ambient="0.6 0.6 0.6" diffuse="0.6 0.6 0.6"/></visual>
+  <worldbody>
+    <light pos="0 0 3" dir="0 0 -1" directional="true"/>
+    <geom name="floor" size="0 0 0.05" type="plane" rgba="0.36 0.36 0.36 1"/>
+    <body name="medkit" pos="1.1 0 0.55">
+      <geom type="box" size="0.035 0.16 0.13" rgba="0.42 0.02 0.02 1"/>
+      <geom type="box" pos="-0.037 0 0" size="0.003 0.085 0.023" rgba="1 1 1 1"/>
+      <geom type="box" pos="-0.037 0 0" size="0.003 0.023 0.085" rgba="1 1 1 1"/>
+    </body>
+  </worldbody>
+</mujoco>

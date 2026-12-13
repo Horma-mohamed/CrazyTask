@@ -14,3 +14,8 @@ class PerceptionAgent:
 
     def reason_about_scene(self, observation: Observation) -> PerceptionSnapshot:
         return self.provider.analyze(observation)
+
+    def needs_image(self) -> bool:
+        """Let a provider skip camera reads while it only needs telemetry."""
+        selector = getattr(self.provider, "needs_image", None)
+        return bool(selector()) if selector is not None else True

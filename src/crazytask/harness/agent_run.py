@@ -74,7 +74,8 @@ class AgentRun:
 
             # Agent 1 reasons over the latest image and telemetry.
             try:
-                observation = self.tools.observe(mission.target_name)
+                observation = self.tools.observe(mission.target_name,
+                                                 include_image=self.perception.needs_image())
                 scene = self.perception.reason_about_scene(observation)
             except Exception as exc:
                 status = "perception_error"
@@ -105,6 +106,9 @@ class AgentRun:
                         "target_confirmed": scene.target_confirmed,
                         "estimated_target_position": scene.estimated_target_position,
                         "confidence": scene.confidence,
+                        "target_bearing_rad": scene.target_bearing_rad,
+                        "front_range_m": scene.front_range_m,
+                        "heading_rad": scene.heading_rad,
                     },
                 )
             )

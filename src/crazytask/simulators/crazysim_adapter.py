@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import base64
 import json
+import math
 import os
 import threading
 import time
+from urllib.error import HTTPError
 from urllib.request import urlopen
 
 from crazytask.core.models import ActionName, Observation, ProposedAction
@@ -31,6 +33,11 @@ class CrazySimAdapter:
         command_timeout: float = 25.0,
         takeoff_height: float = 0.5,
         move_speed: float = 0.2,
+        front_range: bool = False,
+        t350_braking: bool = False,
+        t350_stable: bool = False,
+        record_trace: bool = False,
+        startup_status=None,
     ) -> None:
         self.uri = uri or os.getenv("CRAZYSIM_URI", "udp://127.0.0.1:19850")
         if not self.uri.startswith("udp://"):
@@ -44,9 +51,16 @@ class CrazySimAdapter:
         self.move_speed = move_speed
         self._position = (0.0, 0.0, 0.0)
         self.telemetry = {}
+        self.approach_trace = [] if front_range else None
+        self.flight_trace = [] if record_trace else None
+        self.controller_trace = [] if record_trace else None
         self._position_lock = threading.Lock()
         self._position_ready = threading.Event()
         self._position_received_at = 0.0
+        self._measured_speed = None
+        self._active_action = "idle"
+        self._yaw_deg = None
+        self._front_range_m = None
         self._last_action_ok: bool | None = None
         self._last_action_message = "Connected to CrazySim; waiting for telemetry."
         self._target_confirmed = False
@@ -57,7 +71,6 @@ class CrazySimAdapter:
             import cflib.crtp
             from cflib.crazyflie import Crazyflie
             from cflib.crazyflie.log import LogConfig
-            from cflib.crazyflie.syncCrazyflie import SyncCrazyflie
         except ImportError as exc:
             raise RuntimeError(
                 "CrazySim needs Bitcraze cflib from its current source repository. "
@@ -65,9 +78,9 @@ class CrazySimAdapter:
             ) from exc
 
         cflib.crtp.init_drivers(enable_debug_driver=False)
-        self._scf = SyncCrazyflie(self.uri, cf=Crazyflie(rw_cache=".cache/crazyflie"))
+        self._cf = Crazyflie(rw_cache=".cache/crazyflie")
         try:
-            self._scf.open_link()
+            self._open_simulator_link(startup_status)
             # Parameter writes are asynchronous. Wait for the firmware's reply
             # before allowing the first flight command to use this channel.
             enabled = threading.Event()
@@ -76,34 +89,77 @@ class CrazySimAdapter:
                 if str(value) == "1":
                     enabled.set()
 
-            self._scf.cf.param.add_update_callback(group="commander", name="enHighLevel", cb=on_enabled)
+            self._cf.param.add_update_callback(group="commander", name="enHighLevel", cb=on_enabled)
             try:
-                self._scf.cf.param.set_value("commander.enHighLevel", "1")
+                self._cf.param.set_value("commander.enHighLevel", "1")
                 if not enabled.wait(10):
                     raise TimeoutError("Firmware did not confirm high-level commander enablement")
             finally:
-                self._scf.cf.param.remove_update_callback(group="commander", name="enHighLevel", cb=on_enabled)
+                self._cf.param.remove_update_callback(group="commander", name="enHighLevel", cb=on_enabled)
             # Optional simulator calibration, recorded by the diagnostic runner.
             # A mass setting is relevant when selecting the Mellinger controller.
-            for variable, environment in (("stabilizer.controller", "CRAZYSIM_CONTROLLER"),
-                                          ("ctrlMel.mass", "CRAZYSIM_MASS_KG")):
-                value = os.getenv(environment)
-                if value:
-                    self._scf.cf.param.set_value(variable, value)
-            self._commander = self._scf.cf.high_level_commander
+            settings = {}
+            if t350_braking or t350_stable:
+                # Local CrazySim T350 profile. Reduce attitude corrections for
+                # the simulated rotor lag and match hover thrust to the model.
+                settings.update({"stabilizer.controller": 2, "ctrlMel.mass": 0.0379,
+                                 "ctrlMel.massThrust": 91021, "ctrlMel.kR_xy": 1400,
+                                 "ctrlMel.kw_xy": 650, "ctrlMel.kd_omega_rp": 0,
+                                 "ctrlMel.kp_xy": 0.075, "ctrlMel.kd_xy": 0.09,
+                                 "ctrlMel.ki_xy": 0.002})
+                if t350_stable:
+                    # Opposite motor pairs saturated in alternating directions
+                    # on square/circle trials: the stock yaw gains are much
+                    # larger than this T350 model's softened roll/pitch gains.
+                    # Also soften Z feedback so rotor lag is not amplified.
+                    settings.update({"ctrlMel.kp_z": 0.6, "ctrlMel.kd_z": 0.15,
+                                     "ctrlMel.ki_z": 0.01, "ctrlMel.kR_z": 1200,
+                                     "ctrlMel.kw_z": 1200, "ctrlMel.ki_m_z": 0})
+            else:
+                for variable, environment in (("stabilizer.controller", "CRAZYSIM_CONTROLLER"),
+                                              ("ctrlMel.mass", "CRAZYSIM_MASS_KG")):
+                    if value := os.getenv(environment):
+                        settings[variable] = value
+            for variable, value in settings.items():
+                self._cf.param.set_value(variable, str(value))
+                deadline = time.monotonic() + 5
+                while not math.isclose(float(self._cf.param.get_value(variable)), float(value), rel_tol=1e-5):
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError(f"Firmware did not confirm {variable}={value}")
+                    time.sleep(0.05)
+            self._commander = self._cf.high_level_commander
             self._log_config = LogConfig(name="CrazyTaskPose", period_in_ms=100)
             for variable in ("stateEstimate.x", "stateEstimate.y", "stateEstimate.z"):
                 self._log_config.add_variable(variable, "float")
-            # Controller evidence distinguishes command rejection from a physics
-            # or motor problem when an expected movement times out.
-            self._log_config.add_variable("ctrltarget.z", "float")
+            # A trace records both horizontal setpoints, so a lost go_to
+            # command can be distinguished from a controller that ignores it.
+            if record_trace:
+                self._log_config.add_variable("ctrltarget.x", "float")
+                self._log_config.add_variable("ctrltarget.y", "float")
+            else:
+                self._log_config.add_variable("ctrltarget.z", "float")
             self._log_config.add_variable("motor.m1", "uint32_t")
             self._log_config.add_variable("supervisor.info", "uint16_t")
-            self._scf.cf.log.add_config(self._log_config)
+            if front_range and not record_trace:
+                self._log_config.add_variable("range.front", "uint16_t")
+                self._log_config.add_variable("stabilizer.pitch", "FP16")
+            elif not record_trace:
+                self._log_config.add_variable("stateEstimate.yaw", "float")
+            self._cf.log.add_config(self._log_config)
             self._log_config.data_received_cb.add_callback(self._on_position)
             self._log_config.start()
-        except Exception:
-            self._scf.close_link()
+            if record_trace:
+                self._controller_log_config = LogConfig(name="CrazyTaskMotors", period_in_ms=200)
+                for variable in ("ctrlMel.cmd_thrust", "motor.m1", "motor.m2", "motor.m3", "motor.m4",
+                                 "stateEstimate.yaw"):
+                    self._controller_log_config.add_variable(variable)
+                if front_range:
+                    self._controller_log_config.add_variable("range.front", "uint16_t")
+                self._cf.log.add_config(self._controller_log_config)
+                self._controller_log_config.data_received_cb.add_callback(self._on_controller_data)
+                self._controller_log_config.start()
+        except (Exception, KeyboardInterrupt):
+            self._cf.close_link()
             raise
         if not self._position_ready.wait(timeout=8.0):
             self.close()
@@ -111,6 +167,57 @@ class CrazySimAdapter:
                 f"Connected to {self.uri}, but Crazyflie position telemetry did not arrive. "
                 "Check that CrazySim is running with its SITL pose estimator enabled."
             )
+
+    def _open_simulator_link(self, startup_status=None):
+        ready = threading.Event()
+        first_reply = threading.Event()
+        errors = []
+
+        def on_link_established(_uri):
+            # Keep UDP's native no-resend setting. cflib retries every
+            # unanswered parameter request after 0.2 s when this is True;
+            # CrazySim's firmware queue can overflow during TOC loading.
+            first_reply.set()
+
+        def connected(_uri):
+            ready.set()
+
+        def failed(_uri, message):
+            errors.append(message)
+            first_reply.set()
+            ready.set()
+
+        callbacks = ((self._cf.link_established, on_link_established),
+                     # The parameter TOC is available at `connected`. Waiting for
+                     # every unrelated firmware parameter to refresh can stall
+                     # this UDP SITL link before a flight command is even sent.
+                     (self._cf.connected, connected),
+                     (self._cf.connection_failed, failed),
+                     (self._cf.connection_lost, failed))
+        for event, callback in callbacks:
+            event.add_callback(callback)
+        try:
+            if startup_status:
+                startup_status(f"Connecting to CrazySim at {self.uri} ...")
+            self._cf.open_link(self.uri)
+            # cflib sends its initial protocol probe once, without an expected
+            # reply pattern. Retry that read-only probe while UDP is silent.
+            for attempt in range(5):
+                if first_reply.wait(3):
+                    break
+                if attempt < 4:
+                    self._cf.platform._request_protocol_version()
+            if not first_reply.is_set():
+                raise TimeoutError(f"No firmware reply on {self.uri}. Check the simulator terminal and restart CrazySim if stalled.")
+            if startup_status and not errors:
+                startup_status("Firmware replied. Loading its parameter table (up to 3 minutes) ...")
+            if not ready.wait(180):
+                raise TimeoutError(f"Firmware setup timed out on {self.uri} before flight commands were enabled")
+            if errors:
+                raise ConnectionError(errors[0])
+        finally:
+            for event, callback in callbacks:
+                event.remove_callback(callback)
 
     @staticmethod
     def _env_position(key: str, default: tuple[float, float, float]) -> tuple[float, float, float]:
@@ -141,9 +248,23 @@ class CrazySimAdapter:
 
     def _on_position(self, _timestamp: int, data: dict, _log_config: object) -> None:
         with self._position_lock:
-            self._position = tuple(float(data[f"stateEstimate.{axis}"]) for axis in "xyz")
+            position = tuple(float(data[f"stateEstimate.{axis}"]) for axis in "xyz")
+            received_at = time.monotonic()
+            interval = received_at - self._position_received_at
+            self._measured_speed = (math.dist(position, self._position) / interval
+                                    if self._position_received_at and 0.04 <= interval <= 0.5 else None)
+            self._position = position
             self.telemetry = dict(data)
-            self._position_received_at = time.monotonic()
+            if "stateEstimate.yaw" in data:
+                self._yaw_deg = float(data["stateEstimate.yaw"])
+            if "range.front" in data:
+                self._front_range_m = float(data["range.front"]) / 1000
+            self._position_received_at = received_at
+            if self.approach_trace is not None:
+                self.approach_trace.append({"firmware_ms": _timestamp, **data})
+            if self.flight_trace is not None:
+                self.flight_trace.append({"firmware_ms": _timestamp, "action": self._active_action,
+                                          "measured_speed_mps": self._measured_speed, **data})
         # Signal that the adapter can now expose an estimator reading to the harness.
         self._position_ready.set()
 
@@ -152,6 +273,34 @@ class CrazySimAdapter:
             if time.monotonic() - self._position_received_at > 2.0:
                 raise RuntimeError("Simulator position telemetry is stale")
             return self._position
+
+    def _on_controller_data(self, timestamp: int, data: dict, _log_config: object) -> None:
+        with self._position_lock:
+            self._yaw_deg = float(data["stateEstimate.yaw"])
+            if "range.front" in data:
+                self._front_range_m = float(data["range.front"]) / 1000
+        if self.controller_trace is not None:
+            self.controller_trace.append({"firmware_ms": timestamp, "action": self._active_action, **data})
+
+    def heading_and_range(self) -> tuple[float, float | None]:
+        """Latest estimated yaw in radians and forward range in metres."""
+        with self._position_lock:
+            if self._yaw_deg is None:
+                raise RuntimeError("Simulator yaw telemetry is not ready")
+            return math.radians(self._yaw_deg), self._front_range_m
+
+    def approach_sample(self):
+        """One coherent pose and forward range reading from the simulator."""
+        with self._position_lock:
+            timestamp = self._position_received_at
+            if time.monotonic() - timestamp > 0.5:
+                raise RuntimeError("Approach telemetry is stale")
+            if self.telemetry["supervisor.info"] & (32 | 64):
+                raise RuntimeError("Simulator reports a tumble or lock")
+            distance = self.telemetry["range.front"] / 1000
+            if not 0 < distance < 4:
+                raise RuntimeError("No surface within the forward range sensor's field of view")
+            return timestamp, self._position, distance
 
     def observe(self, target_name: str, *, include_image: bool = True) -> Observation:
         if include_image and not self.camera_url:
@@ -163,9 +312,18 @@ class CrazySimAdapter:
         image_uri = None
         if include_image:
             try:
-                with urlopen(self.camera_url, timeout=self.camera_timeout) as response:
-                    image_bytes = response.read()
-                    content_type = response.headers.get_content_type()
+                deadline = time.monotonic() + 5.0
+                while True:
+                    try:
+                        with urlopen(self.camera_url, timeout=self.camera_timeout) as response:
+                            image_bytes = response.read()
+                            content_type = response.headers.get_content_type()
+                        break
+                    except HTTPError as exc:
+                        # The 1 fps relay can temporarily have no new frame.
+                        if exc.code != 503 or time.monotonic() >= deadline:
+                            raise
+                        time.sleep(0.4)
                 if not image_bytes or not content_type.startswith("image/"):
                     raise ValueError("camera endpoint did not return an image")
                 image_uri = f"data:{content_type};base64,{base64.b64encode(image_bytes).decode('ascii')}"
@@ -190,19 +348,36 @@ class CrazySimAdapter:
 
     def execute(self, action: ProposedAction, target_name: str) -> tuple[bool, str]:
         del target_name
+        self._active_action = action.name.value
         try:
             before = (0.0, 0.0, 0.0) if action.name == ActionName.LAND else self._current_position()
             if action.name == ActionName.TAKEOFF:
                 height = float(action.arguments.get("height", self.takeoff_height))
                 self._commander.takeoff(height, 2.0)
-                self._wait_for_position(lambda p: abs(p[2] - height) <= 0.08)
+                self._wait_for_position(lambda p: abs(p[2] - height) <= 0.08,
+                                        minimum_duration=2.0, maximum_speed=0.08)
                 message = f"CrazySim takeoff reached {self._current_position()[2]:.2f} m."
             elif action.name == ActionName.MOVE_TO_WAYPOINT:
                 x, y, z = (float(action.arguments[key]) for key in ("x", "y", "z"))
+                yaw = float(action.arguments.get("yaw_rad", 0.0))
                 distance = sum((a - b) ** 2 for a, b in zip(before, (x, y, z))) ** 0.5
-                duration = max(2.0, distance / self.move_speed)
-                self._commander.go_to(x, y, z, 0.0, duration, relative=False)
-                self._wait_for_position(lambda p: sum((a - b) ** 2 for a, b in zip(p, (x, y, z))) ** 0.5 <= 0.10)
+                rotate = "yaw_rad" in action.arguments
+                current_yaw = self.heading_and_range()[0] if rotate else yaw
+                yaw_change = abs((yaw - current_yaw + math.pi) % (2 * math.pi) - math.pi)
+                duration = max(2.0, distance / self.move_speed, yaw_change / math.radians(40))
+                self._commander.go_to(x, y, z, yaw, duration, relative=False)
+                def at_waypoint(p):
+                    if math.dist(p, (x, y, z)) > 0.10:
+                        return False
+                    if not rotate:
+                        return True
+                    actual_yaw, _ = self.heading_and_range()
+                    yaw_error = abs((yaw - actual_yaw + math.pi) % (2 * math.pi) - math.pi)
+                    return yaw_error <= math.radians(8)
+                self._wait_for_position(at_waypoint,
+                                        timeout=max(self.command_timeout, duration + 12),
+                                        minimum_duration=duration, maximum_speed=0.08,
+                                        minimum_altitude=0.18)
                 message = f"CrazySim reached waypoint ({x:.2f}, {y:.2f}, {z:.2f})."
             elif action.name == ActionName.INSPECT_LOCATION:
                 message = "Inspection is visual: a fresh camera frame will be sent to the Perception Agent."
@@ -211,11 +386,19 @@ class CrazySimAdapter:
                 z = max(self.takeoff_height, before[2])
                 duration = max(2.0, (((x - before[0]) ** 2 + (y - before[1]) ** 2) ** 0.5) / self.move_speed)
                 self._commander.go_to(x, y, z, 0.0, duration, relative=False)
-                self._wait_for_position(lambda p: sum((a - b) ** 2 for a, b in zip(p, (x, y, z))) ** 0.5 <= 0.10)
+                self._wait_for_position(lambda p: math.dist(p, (x, y, z)) <= 0.10,
+                                        timeout=max(self.command_timeout, duration + 12),
+                                        minimum_duration=duration, maximum_speed=0.08,
+                                        minimum_altitude=0.18)
                 message = "CrazySim returned to the configured home coordinates."
             elif action.name == ActionName.LAND:
-                self._commander.land(0.0, 2.0)
-                self._wait_for_position(lambda p: p[2] <= 0.12)
+                # Descend to just above the simulated floor before disarming.
+                # The previous 2 s descent stopped the motors at 0.12 m,
+                # leaving a visible free-fall at the end of every mission.
+                self._commander.land(0.025, 5.0, yaw=None)
+                self._wait_for_position(lambda p: p[2] <= 0.045,
+                                        timeout=max(self.command_timeout, 12.0),
+                                        minimum_duration=5.0)
                 self._commander.stop()
                 message = "CrazySim landing completed."
             elif action.name == ActionName.COMPLETE:
@@ -228,18 +411,30 @@ class CrazySimAdapter:
             self._last_action_ok = False
             self._last_action_message = f"CrazySim action failed: {exc}"
             return False, self._last_action_message
+        finally:
+            self._active_action = "idle"
 
-    def _wait_for_position(self, predicate, timeout: float | None = None) -> None:
+    def _wait_for_position(self, predicate, timeout: float | None = None,
+                           minimum_duration: float = 0.0, maximum_speed: float | None = None,
+                           minimum_altitude: float | None = None) -> None:
         # Require a full second inside the arrival region so crossing the boundary
         # at speed cannot immediately trigger a reversal or a landing command.
-        deadline = time.monotonic() + (timeout or self.command_timeout)
+        started = time.monotonic()
+        deadline = started + (timeout or self.command_timeout)
         settled_since = None
         while time.monotonic() < deadline:
             # The firmware reports a tumble/lock independently of the language
             # models. Stop waiting for arrival when it has already inhibited flight.
             if self.telemetry.get("supervisor.info", 0) & (32 | 64):
                 raise RuntimeError("Simulator reports a tumbled or locked drone; reset the simulator before retrying")
-            if predicate(self._current_position()):
+            position = self._current_position()
+            if minimum_altitude is not None and position[2] < minimum_altitude:
+                raise RuntimeError(f"Altitude dropped below {minimum_altitude:.2f} m during flight: {position}")
+            with self._position_lock:
+                speed = self._measured_speed
+            settled = (time.monotonic() - started >= minimum_duration and predicate(position)
+                       and (maximum_speed is None or speed is not None and speed <= maximum_speed))
+            if settled:
                 if settled_since is None:
                     settled_since = time.monotonic()
                 if time.monotonic() - settled_since >= 1.0:
@@ -254,8 +449,10 @@ class CrazySimAdapter:
             return
         self._closed = True
         try:
+            if hasattr(self, "_controller_log_config"):
+                self._controller_log_config.stop()
             if hasattr(self, "_log_config"):
                 self._log_config.stop()
         finally:
-            if hasattr(self, "_scf"):
-                self._scf.close_link()
+            if hasattr(self, "_cf"):
+                self._cf.close_link()
