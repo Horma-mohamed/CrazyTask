@@ -1,151 +1,135 @@
 #!/usr/bin/env python3
-import numpy as np
-import heapq
+import json
+import os
 from pathlib import Path
+from threading import Thread
+
+import numpy as np
 import rclpy
 from rclpy.executors import MultiThreadedExecutor
-import threading
-import time
-import traceback
+from crazyflie_py import Crazyswarm
 
+from crazyflie_object import CrazyflieObject
+from LLM_tools import choose_region
+from mission_landing import approach, descend_and_verify, floor_column_free, land_beside
+from mission_plan import choose_next, plan_mission
 from octomap_tools import OctoMap
-from path_planning import a_star_path_planning
-from create_trajectory import create_polynomial_trajectory_from_points
-from visualization_tools import plot_trajectory_from_csv, visualize_path_and_octomap
-from timer_tool import Timer
-from search_methods import *
-from LLM_tools import describe_space, choose_region, define_target_object
 from region_search import make_regions
+from search_methods import do_initial_scan, first_lookaround, get_wall_and_center, inspect_region
+from timer_tool import Timer
 
-from crazyflie_object import *
-from crazyflie_py.uav_trajectory import Trajectory
-import math
-
-
-
-TAKEOFF_DURATION = 5.0
-HOVER_DURATION = 5.0
-SPEED = 0.65               # Desired velocity along the path
-TIMESCALE = 2.0
+SCAN_HEIGHT = 2.4
 
 
-def wait_for_input():
-    user_input = input("Press Enter to execute trajectory or 'q' to quit: ")
-    if user_input.lower() == 'q':
-        exit()
-
-def start_ros_node(node):
-    executor = MultiThreadedExecutor()
-    executor.add_node(node)
-    executor.spin()
-
-def main(yaml_path, octomap_path):
-    # The installed Crazyswarm constructor initializes rclpy itself.
-    octomap_file = octomap_path
-    octree = OctoMap()
-    octree.load_octomap(octomap_file)
-
-    LLM_searching = True
-    space_scanning = False
-    search_withouth_LLM = True
-    first_pass = True
-    timer = Timer()
-
-
-    ''' ______START_______ '''
-
-    target_description = os.environ.get("UAV_TARGET", "I cant find my computer mouse.").strip()
-    if not target_description:
-        raise ValueError("Provide a nonempty search instruction in UAV_TARGET")
-
-    print(f"User: {target_description}")
-    target_class, helpers = define_target_object(target_description)
-    print(f"The target object is a {target_class}")
-    scan_height = 2.4   # Height on which the wall is scanned
-
-    cf = None
+def find_target(cf, goal, instruction, bounds):
+    cf.target_class = goal.target
+    cf.hit_points_by_class.pop(goal.target, None)
+    cf.target_position = None
+    cf.object_found = False
+    cf.searching_flag = True
     try:
-        swarm = Crazyswarm()
-        cf = CrazyflieObject(yaml_path, octree, target_class, timer, swarm=swarm)
-        centroid, min_point, max_point, wall_points = get_wall_and_center(octree.octree, scan_height)
-        cf.space_scanning = space_scanning
-
-        # Run in background
-        ros_thread = threading.Thread(target=start_ros_node, args=(cf,), daemon=True)
-        ros_thread.start()
-        cf.drone.takeoff(targetHeight=scan_height, duration=TAKEOFF_DURATION)
-        cf.timeHelper.sleep(TAKEOFF_DURATION + HOVER_DURATION)
-
-        while not cf.object_found:
-            if LLM_searching:
-                cf.timer.__enter__()
-                cf.searching_flag = True
-                first_lookaround(cf)
-                if not cf.object_found:
-                    do_initial_scan(cf, octree, SPEED, TIMESCALE, scan_height, scan_type='wall')
-                tried = []
-                for _ in range(6):
-                    if cf.object_found:
-                        break
-                    regions = make_regions(cf.cluster_and_average(), tried, cf.get_position(), helpers)
-                    focus = choose_region(regions, target_description, helpers)
-                    if focus is None or cf.object_found:
-                        break
-                    tried.append(focus)
-                    inspect_region(cf, np.array(focus), min_point, max_point, scan_height)
+        print(f"Direct survey for {goal.target}", flush=True)
+        first_lookaround(cf)
+        if not cf.object_found:
+            do_initial_scan(cf, cf.octree, 0.65, 2.0, SCAN_HEIGHT, scan_type="wall")
+        tried = []
+        for _ in range(6):
+            if cf.object_found:
+                print("Region fallback skipped: target already confirmed", flush=True)
                 break
-
-            elif space_scanning:
-                cf.space_scanning = True
-                cf.searching_flag = True
-                do_initial_scan(cf, octree, SPEED, TIMESCALE, scan_height, scan_type='wall', visualize=False)
-                do_initial_scan(cf, octree, SPEED, TIMESCALE, scan_height, scan_type='circle', visualize=False)
-                class_centers = cf.cluster_and_average()
-                description = describe_space(class_centers)
-                print(description)
-                plot_2d_xy_clusters(class_centers, min_point, max_point, octree.top_down_map)
-                cf.object_found = True
+            regions = make_regions(cf.cluster_and_average(), tried, cf.get_position(), goal.helpers)
+            choice = choose_region(regions, instruction, goal.helpers)
+            if choice is None or cf.object_found:
                 break
-
-            elif search_withouth_LLM:
-                timer.__enter__()
-                if first_pass:
-                    first_pass = False
-                    cf.searching_flag = True
-                    first_lookaround(cf)
-                    end_search = cf.check_for_object(target_class)
-                    if end_search:
-                        cf.object_found = True
-                        timer.__exit__()
-                        break
-
-                do_initial_scan(cf, octree, SPEED, TIMESCALE, scan_height, scan_type='lawn mower', visualize=False)
-                break
-
-
+            region_id, focus = choice
+            members = regions[region_id]
+            # Point the camera at the group rather than checking each landmark separately.
+            center = np.mean([point for _, point in members], axis=0)
+            print(f"Inspecting R{region_id}: {members}", flush=True)
+            tried.extend(point for _, point in members)
+            inspect_region(cf, center if len(members) > 1 else np.array(focus),
+                           *bounds, SCAN_HEIGHT)
+        if cf.target_position is None:
+            return {"ok": False, "reason": "Survey and available inspections did not confirm target"}
+        return {"ok": True, "position": list(cf.target_position)}
+    finally:
         cf.searching_flag = False
-        print("Target confirmed." if cf.object_found else "Search ended without confirming the target.", flush=True)
 
-        cf.drone.land(targetHeight=0.04, duration=3)
-        cf.timeHelper.sleep(TAKEOFF_DURATION+3.0)
 
-        cf.destroy_node()
-        rclpy.shutdown()
+def land_at_launch(cf, launch_xy):
+    if not floor_column_free(cf.octree, launch_xy, SCAN_HEIGHT):
+        return False
+    return approach(cf, launch_xy, SCAN_HEIGHT) and descend_and_verify(cf, launch_xy)
 
-    except Exception as e:
-        print("Stopping...")
-        print(e)
-        traceback.print_exc()
-        if cf is not None:
+
+def main(root):
+    instruction = os.environ.get("UAV_TARGET", "Find my computer mouse.").strip()
+    if not instruction:
+        raise ValueError("Provide a nonempty search instruction in UAV_TARGET")
+    print(f"User: {instruction}", flush=True)
+    goals = plan_mission(instruction)
+    octree = OctoMap()
+    octree.load_octomap(str(root / "data/crazysim_octomap.bt"))
+    _, lower, upper, _ = get_wall_and_center(octree.octree, SCAN_HEIGHT)
+    swarm = Crazyswarm()
+    cf = CrazyflieObject(str(root / "config/camera_params.yaml"), octree,
+                         goals[0].target, Timer(), swarm=swarm)
+    executor = MultiThreadedExecutor()
+    executor.add_node(cf)
+    thread = Thread(target=executor.spin, daemon=True)
+    thread.start()
+    launch_xy = None
+    airborne = False
+    outcomes = []
+    found = {}
+    completed = False
+    try:
+        cf.timeHelper.sleep(1.0)
+        if cf.camera_origin_world is None:
+            raise RuntimeError("No position telemetry before takeoff")
+        launch_xy = cf.get_position()[:2]
+        print(f"Launch position: {launch_xy}", flush=True)
+        for goal in goals:
+            if goal.action == "find":
+                if not airborne:
+                    cf.drone.takeoff(targetHeight=SCAN_HEIGHT, duration=5.0)
+                    airborne = True
+                    cf.timeHelper.sleep(9.0)
+                    if abs(cf.get_position()[2] - SCAN_HEIGHT) > 0.30:
+                        raise RuntimeError("Takeoff altitude was not reached")
+                outcome = find_target(cf, goal, instruction, (lower, upper))
+                if outcome["ok"]:
+                    found[goal.target] = outcome["position"]
+            elif airborne:
+                outcome = land_beside(cf, found[goal.target], (lower, upper), SCAN_HEIGHT)
+                if outcome["ok"] or cf.get_position()[2] <= 0.12:
+                    airborne = False
+            else:
+                outcome = {"ok": False, "reason": "Drone is already on the ground"}
+            outcomes.append({"action": goal.action, "target": goal.target, **outcome})
+            print("Subgoal outcome:", json.dumps(outcomes[-1]), flush=True)
+            decision = choose_next(instruction, goals, outcomes)
+            if decision == "abort":
+                break
+            if decision == "finish":
+                completed = True
+                break
+    finally:
+        try:
+            if airborne and launch_xy is not None:
+                print("Finishing flight: returning to launch for floor landing", flush=True)
+                if not land_at_launch(cf, launch_xy):
+                    print("Recovery landing could not be verified", flush=True)
+                    completed = False
+        finally:
+            executor.shutdown(timeout_sec=2.0)
+            thread.join(timeout=2.0)
             cf.destroy_node()
-        if rclpy.ok():
-            rclpy.shutdown()
-        raise
+            if rclpy.ok():
+                rclpy.shutdown()
+    print("Mission complete." if completed else "Mission ended with unfinished goals.", flush=True)
+    return 0 if completed else 1
 
 
 if __name__ == "__main__":
-    from pathlib import Path as FilePath
-    root = FilePath(__file__).resolve().parents[1]
-    yaml_path = str(root / "config/camera_params.yaml")
-    octomap_path = str(root / "data/crazysim_octomap.bt")
-    main(yaml_path, octomap_path)
+    raise SystemExit(main(Path(__file__).resolve().parents[1]))

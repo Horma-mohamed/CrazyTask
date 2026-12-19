@@ -67,6 +67,7 @@ class CrazyflieObject(Node):
 
         # Flags for searching
         self.object_found = False
+        self.target_position = None
         self.space_scanning = False
         self.searching_flag = False
         self.started_traj = False
@@ -202,6 +203,7 @@ class CrazyflieObject(Node):
         if not len(valid):
             return False
         center = hits[labels == valid[0]].mean(axis=0)
+        self.target_position = tuple(map(float, center))
         self.object_found = True
         if self.started_traj:
             self.stop_trajectory()

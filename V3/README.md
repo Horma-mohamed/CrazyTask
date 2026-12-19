@@ -12,8 +12,14 @@ For cloud YOLO, export `UAV_YOLO_ENDPOINT` with your deployment's base URL and s
 bash run_simulation/mouse_viewer.sh mission "Find the banana"
 ```
 
-Set `UAV_DETECTOR=local` for local YOLO11 Nano. Omitting the instruction searches for the computer mouse. The current mission holds and commands landing after confirmation. Target-relative landing and multi-step missions are proposed extensions.
+Set `UAV_DETECTOR=local` for local YOLO11 Nano. Omitting the instruction searches for the computer mouse. Qwen plans ordered find and floor-landing-beside subgoals and advances after
+each measured outcome. The direct survey skips region inspection if it confirms
+the target. Elevated landing is outside the supported actions.
+
+```bash
+bash run_simulation/mouse_viewer.sh mission "Find the banana and land beside it"
+```
 
 ## Research credit
 
-Adapted from the code by Marin Maletić, Marijana Peti, Tamara Petrović, and Stjepan Bogdan for [Spatial-Semantic Reasoning using Large Language Models for Efficient UAV Search Operations](https://doi.org/10.1109/ECMR65884.2025.11163229), ECMR 2025. The [authors’ source revision](https://github.com/larics/UAV-LLM-semantic-reasoning/tree/b45f9f4) documents the original method.
+Adapted from the code by Marin MaletiÄ‡, Marijana Peti, Tamara PetroviÄ‡, and Stjepan Bogdan for [Spatial-Semantic Reasoning using Large Language Models for Efficient UAV Search Operations](https://doi.org/10.1109/ECMR65884.2025.11163229), ECMR 2025. The [authorsâ€™ source revision](https://github.com/larics/UAV-LLM-semantic-reasoning/tree/b45f9f4) documents the original method.

@@ -11,13 +11,13 @@ URL = os.getenv("OLLAMA_HOST", "http://127.0.0.1:11434").rstrip("/")
 LABELS = """person|bicycle|car|motorcycle|airplane|bus|train|truck|boat|traffic light|fire hydrant|stop sign|parking meter|bench|bird|cat|dog|horse|sheep|cow|elephant|bear|zebra|giraffe|backpack|umbrella|handbag|tie|suitcase|frisbee|skis|snowboard|sports ball|kite|baseball bat|baseball glove|skateboard|surfboard|tennis racket|bottle|wine glass|cup|fork|knife|spoon|bowl|banana|apple|sandwich|orange|broccoli|carrot|hot dog|pizza|donut|cake|chair|couch|potted plant|bed|table|toilet|monitor|laptop|mouse|remote|keyboard|cell phone|microwave|oven|toaster|sink|refrigerator|book|clock|vase|scissors|teddy bear|hair drier|toothbrush""".split("|")
 
 
-def _ask(prompt, fields):
+def _ask(prompt, fields, max_output_tokens=128):
     schema = {"type": "object", "properties": fields, "required": list(fields),
               "additionalProperties": False}
     payload = {"model": MODEL, "messages": [{"role": "user", "content": prompt}],
                "stream": False, "think": False, "format": schema,
                "options": {"temperature": 0, "num_ctx": 3072, "num_thread": 3,
-                           "num_predict": 128}}
+                           "num_predict": max_output_tokens}}
     req = Request(URL + "/api/chat", data=json.dumps(payload).encode(),
                   headers={"Content-Type": "application/json"})
     # WSL NAT has a different loopback interface from the Windows Ollama server.
@@ -108,7 +108,8 @@ def choose_region(regions, task, helpers):
         print(f"Region decision: {json.dumps(choice)}", flush=True)
         members = regions.get(choice["region"])
         if members:
-            return next((point for name, point in members if name == choice["focus"]), members[0][1])
+            return choice["region"], next(
+                (point for name, point in members if name == choice["focus"]), members[0][1])
     except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError) as err:
         print(f"Region reasoning failed: {err}", flush=True)
     return None
