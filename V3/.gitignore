@@ -1,0 +1,10 @@
+.local/
+cache/
+__pycache__/
+.env
+.env.*
+*.pt
+*.key
+*.log
+temp_trajectory_scan.csv
+chatgpt_credentials.yaml
