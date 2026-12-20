@@ -2,7 +2,7 @@
 import cv2
 import numpy as np
 
-from perception_backend import Detection
+from crazytask.perception.perception_backend import Detection
 
 
 def medkit_detections(frame):

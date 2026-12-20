@@ -3,7 +3,7 @@ from dataclasses import dataclass
 import json
 import re
 
-from LLM_tools import LABELS, _ask
+from crazytask.agent.qwen_client import LABELS, _ask
 
 
 @dataclass(frozen=True)

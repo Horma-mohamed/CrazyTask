@@ -1,9 +1,9 @@
 import octomap
 import numpy as np
 import math
-from visualization_tools import *
-from create_trajectory import create_polynomial_trajectory_from_points
-from path_planning import a_star_path_planning
+from evaluation.visualization_tools import plot_trajectory_from_csv
+from crazytask.flight.create_trajectory import create_polynomial_trajectory_from_points
+from crazytask.flight.path_planning import a_star_path_planning, line_of_sight_free
 from crazyflie_py.uav_trajectory import Trajectory
 
 
@@ -311,8 +311,6 @@ if __name__ == "__main__":
 
 def inspect_region(cf, focus, min_point, max_point, scan_height):
     """Visit up to two checked viewpoints, turn toward the landmark, and dwell."""
-    from path_planning import line_of_sight_free
-
     altitude = min(scan_height, max(1.25, focus[2] + 0.75))
     pending = [np.array([focus[0] + 1.35 * np.cos(angle),
                          focus[1] + 1.35 * np.sin(angle), altitude])

@@ -50,7 +50,7 @@ selection string replaces the original free-form explanation.
 The simulation uses the original room and the bundled data/crazysim_octomap.bt.
 The downloaded scene and yolo11n.pt are local files under .local. YOLO11 Nano
 runs on CPU at the original 0.5 threshold. The search target remains the
-original sentence in scripts/main.py. The original success condition is
+default in crazytask/harness/mission_runner.py. The original success condition is
 a detected target cluster. It does not certify approach or return home.
 
 ## Start on this laptop
@@ -159,7 +159,7 @@ after a landing command and a maximum 0.5 s gap in simulated samples.
 It checks that camera and detector messages advanced where required.
 Logs and chart are local to this checkout.
 
-    python3 scripts/check_stability.py .local/hover_raw.csv .local/hover_sync.csv .local/rotation.csv .local/trajectory.csv
+    python3 -m evaluation.check_stability .local/hover_raw.csv .local/hover_sync.csv .local/rotation.csv .local/trajectory.csv
 
 The YOLO shutdown callback raised an error after the trajectory landed.
 A separate clean shutdown test passed after changing signal handling.

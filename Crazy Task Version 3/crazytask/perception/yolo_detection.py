@@ -8,10 +8,10 @@ import cv2
 import rclpy
 from rclpy.node import Node
 from sensor_msgs.msg import Image
-from perception_backend import CLOUD_FRAME_MAX_AGE_NS, CloudYolo, LocalYolo
+from crazytask.perception.perception_backend import CLOUD_FRAME_MAX_AGE_NS, CloudYolo, LocalYolo
 from yolo_ros_msgs.msg import BoundingBox, BoundingBoxes
 from cv_bridge import CvBridge
-from medkit_marker import medkit_detections
+from crazytask.perception.medkit_marker import medkit_detections
 
 
 class ImageStreamerNode(Node):

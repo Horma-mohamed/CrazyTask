@@ -2,7 +2,7 @@
 import math
 import numpy as np
 
-from path_planning import a_star_path_planning, line_of_sight_free
+from crazytask.flight.path_planning import a_star_path_planning, line_of_sight_free
 
 
 def floor_column_free(octree, xy, altitude):
@@ -65,11 +65,3 @@ def descend_and_verify(cf, xy):
     print(f"Touchdown samples: {samples}", flush=True)
     return all(-0.03 <= pose[2] <= 0.12 and math.dist(pose[:2], xy) <= 0.20
                for pose in samples) and max(p[2] for p in samples) - min(p[2] for p in samples) < 0.04
-
-
-def land_beside(cf, target, bounds, altitude):
-    for xy in landing_sites(cf.octree, target, bounds, cf.get_position(), altitude):
-        if approach(cf, xy, altitude):
-            return {"ok": descend_and_verify(cf, xy), "site": list(xy),
-                    "target_offset_m": round(math.dist(xy, target[:2]), 2)}
-    return {"ok": False, "reason": "No reachable clear floor approach beside target"}

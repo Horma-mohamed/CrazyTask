@@ -20,6 +20,14 @@ the target. Elevated landing is outside the supported actions.
 bash run_simulation/mouse_viewer.sh mission "Find the banana and land beside it"
 ```
 
+## Source layout
+
+- `crazytask/agent/` interprets the instruction and advances verified subgoals.
+- `crazytask/harness/` runs the mission and handles recovery. `crazytask/tools/` exposes target search and nearby landing to the mission loop.
+- `crazytask/search/` runs the direct survey and regional fallback. The `perception/`, `mapping/`, and `flight/` modules provide detections, occupancy queries, and vehicle execution.
+- `run_simulation/` prepares and launches the scene. The launcher still uses `scripts/main.py` as its mission entry point.
+- `evaluation/` contains stability checks and log export. Run the exporter from this directory tree's root with `python3 -m evaluation.export_evaluation <log> --out <output-directory>`.
+
 ## Research credit
 
 Adapted from the code by Marin MaletiÄ‡, Marijana Peti, Tamara PetroviÄ‡, and Stjepan Bogdan for [Spatial-Semantic Reasoning using Large Language Models for Efficient UAV Search Operations](https://doi.org/10.1109/ECMR65884.2025.11163229), ECMR 2025. The [authorsâ€™ source revision](https://github.com/larics/UAV-LLM-semantic-reasoning/tree/b45f9f4) documents the original method.

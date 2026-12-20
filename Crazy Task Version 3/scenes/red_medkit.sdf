@@ -1,0 +1,152 @@
+<?xml version='1.0' encoding='utf-8'?>
+<sdf version="1.9">
+  <model name="crazytask_red_medkit">
+    <static>true</static>
+    <pose>2.5 4.55 0.76 0 0 0</pose>
+    <link name="case">
+      <visual name="red_case">
+        <pose>0 0 0.095 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.44 0.32 0.19</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.82 0.025 0.035 1</ambient>
+          <diffuse>0.82 0.025 0.035 1</diffuse>
+          <emissive>0.18 0.008 0.01 1</emissive>
+        </material>
+      </visual>
+      <visual name="top_long">
+        <pose>0 0 0.192 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.20 0.061 0.002</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.95 0.95 0.95 1</ambient>
+          <diffuse>0.95 0.95 0.95 1</diffuse>
+          <emissive>0.32 0.32 0.32 1</emissive>
+        </material>
+      </visual>
+      <visual name="top_short">
+        <pose>0 0 0.193 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.061 0.20 0.002</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.95 0.95 0.95 1</ambient>
+          <diffuse>0.95 0.95 0.95 1</diffuse>
+          <emissive>0.32 0.32 0.32 1</emissive>
+        </material>
+      </visual>
+      <visual name="front_long">
+        <pose>0 -0.161 0.095 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.18 0.002 0.045</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.95 0.95 0.95 1</ambient>
+          <diffuse>0.95 0.95 0.95 1</diffuse>
+          <emissive>0.32 0.32 0.32 1</emissive>
+        </material>
+      </visual>
+      <visual name="front_short">
+        <pose>0 -0.16228800000000002 0.095 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.045 0.002 0.145</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.95 0.95 0.95 1</ambient>
+          <diffuse>0.95 0.95 0.95 1</diffuse>
+          <emissive>0.32 0.32 0.32 1</emissive>
+        </material>
+      </visual>
+      <visual name="back_long">
+        <pose>0 0.161 0.095 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.18 0.002 0.045</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.95 0.95 0.95 1</ambient>
+          <diffuse>0.95 0.95 0.95 1</diffuse>
+          <emissive>0.32 0.32 0.32 1</emissive>
+        </material>
+      </visual>
+      <visual name="back_short">
+        <pose>0 0.16228800000000002 0.095 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.045 0.002 0.145</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.95 0.95 0.95 1</ambient>
+          <diffuse>0.95 0.95 0.95 1</diffuse>
+          <emissive>0.32 0.32 0.32 1</emissive>
+        </material>
+      </visual>
+      <visual name="left_long">
+        <pose>-0.221 0 0.095 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.002 0.16 0.045</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.95 0.95 0.95 1</ambient>
+          <diffuse>0.95 0.95 0.95 1</diffuse>
+          <emissive>0.32 0.32 0.32 1</emissive>
+        </material>
+      </visual>
+      <visual name="left_short">
+        <pose>-0.222768 0 0.095 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.002 0.045 0.145</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.95 0.95 0.95 1</ambient>
+          <diffuse>0.95 0.95 0.95 1</diffuse>
+          <emissive>0.32 0.32 0.32 1</emissive>
+        </material>
+      </visual>
+      <visual name="right_long">
+        <pose>0.221 0 0.095 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.002 0.16 0.045</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.95 0.95 0.95 1</ambient>
+          <diffuse>0.95 0.95 0.95 1</diffuse>
+          <emissive>0.32 0.32 0.32 1</emissive>
+        </material>
+      </visual>
+      <visual name="right_short">
+        <pose>0.222768 0 0.095 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.002 0.045 0.145</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.95 0.95 0.95 1</ambient>
+          <diffuse>0.95 0.95 0.95 1</diffuse>
+          <emissive>0.32 0.32 0.32 1</emissive>
+        </material>
+      </visual>
+    </link>
+  </model>
+</sdf>

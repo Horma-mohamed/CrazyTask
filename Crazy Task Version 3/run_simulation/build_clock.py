@@ -3,7 +3,7 @@ from pathlib import Path
 import subprocess
 
 root = Path('/work/firmware')
-assert root.resolve() == root and Path('/uav/scripts/stability_trial.py').exists()
+assert root.resolve() == root and (Path(__file__).resolve().parents[1] / 'evaluation/stability_trial.py').is_file()
 # A shared page avoids ROS, socket and scheduling jitter in the timer signal.
 # Only this single-vehicle simulator uses the page. Off by default in binaries.
 shared = """

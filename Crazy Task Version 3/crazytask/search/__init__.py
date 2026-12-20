@@ -1,0 +1,1 @@
+"""CrazyTask search modules."""

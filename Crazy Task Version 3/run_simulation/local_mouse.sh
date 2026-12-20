@@ -119,7 +119,7 @@ fi
 if [[ -n "${UAV_MEDKIT_POSE:-}" ]]; then
     scene_args+=(--medkit-pose "$UAV_MEDKIT_POSE")
 fi
-python3 scripts/prepare_scene.py "$world" "$root/.local/synced_world.sdf" "${scene_args[@]}"
+python3 -m run_simulation.prepare_scene "$world" "$root/.local/synced_world.sdf" "${scene_args[@]}"
 world="$root/.local/synced_world.sdf"
 
 pids=()
@@ -170,7 +170,7 @@ if [[ $UAV_TRIAL != hover ]]; then
     streams+=(/cf_1/image:sensor_msgs/msg/Image)
 fi
 if [[ $UAV_TRIAL == trajectory || $UAV_TRIAL == mission ]]; then
-    start nice -n 8 python3 scripts/yolo_detection.py
+    start nice -n 8 python3 -m crazytask.perception.yolo_detection
     streams+=(/yolo/detections:yolo_ros_msgs/msg/BoundingBoxes)
 fi
 for stream in "${streams[@]}"; do
@@ -182,6 +182,6 @@ done
 if [[ $UAV_TRIAL == mission ]]; then
     python3 scripts/main.py
 else
-    python3 scripts/stability_trial.py
-    python3 scripts/check_stability.py ".local/$UAV_RUN.csv"
+    python3 -m evaluation.stability_trial
+    python3 -m evaluation.check_stability ".local/$UAV_RUN.csv"
 fi

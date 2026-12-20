@@ -14,7 +14,7 @@ from geometry_msgs.msg import PoseStamped
 from nav_msgs.msg import Odometry
 from sensor_msgs.msg import Image
 from yolo_ros_msgs.msg import BoundingBoxes
-from create_trajectory import create_polynomial_trajectory_from_points
+from crazytask.flight.create_trajectory import create_polynomial_trajectory_from_points
 
 trial = os.environ['UAV_TRIAL']
 stem = Path('.local') / os.environ['UAV_RUN']
