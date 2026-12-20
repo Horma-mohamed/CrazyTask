@@ -11,6 +11,7 @@ from sensor_msgs.msg import Image
 from perception_backend import CLOUD_FRAME_MAX_AGE_NS, CloudYolo, LocalYolo
 from yolo_ros_msgs.msg import BoundingBox, BoundingBoxes
 from cv_bridge import CvBridge
+from medkit_marker import medkit_detections
 
 
 class ImageStreamerNode(Node):
@@ -18,6 +19,7 @@ class ImageStreamerNode(Node):
         super().__init__("image_node")
 
         self.cloud = os.getenv("UAV_DETECTOR", "local") == "cloud"
+        self.medkit_scene = os.getenv("UAV_SCENE") == "red_medkit"
         self.detector = CloudYolo() if self.cloud else LocalYolo()
         self.get_logger().info("Using cloud YOLO11 Large" if self.cloud else "Using local YOLO")
 
@@ -32,6 +34,7 @@ class ImageStreamerNode(Node):
         received_ns = time.time_ns()
         cv_image = self.cv_bridge.imgmsg_to_cv2(img_msg, desired_encoding='bgr8')
         detections = []
+        markers = list(medkit_detections(cv_image)) if self.medkit_scene else []
         try:
             results = list(self.detector.detect(cv_image))
         except (URLError, TimeoutError, OSError, ValueError, KeyError, IndexError) as error:
@@ -39,10 +42,12 @@ class ImageStreamerNode(Node):
                 raise
             # Failed requests are missing observations, not negative detections.
             self.get_logger().warning(f"Cloud detection failed: {error}", throttle_duration_sec=5.0)
-            return
+            if not markers:
+                return
+            results = []
         if self.cloud and time.time_ns() - received_ns > CLOUD_FRAME_MAX_AGE_NS:
             return
-        for detection in results:
+        for detection in [*results, *markers]:
             x1, y1, x2, y2 = detection.xyxy
             detections.append([(x1 + x2) // 2, (y1 + y2) // 2,
                                detection.confidence, detection.label, detection.class_id])

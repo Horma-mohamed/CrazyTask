@@ -121,6 +121,8 @@ def main(root):
                 if not land_at_launch(cf, launch_xy):
                     print("Recovery landing could not be verified", flush=True)
                     completed = False
+                else:
+                    print("Recovery touchdown verified.", flush=True)
         finally:
             executor.shutdown(timeout_sec=2.0)
             thread.join(timeout=2.0)

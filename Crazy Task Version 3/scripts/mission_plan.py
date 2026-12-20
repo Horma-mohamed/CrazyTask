@@ -19,7 +19,7 @@ def plan_mission(instruction):
         "Land BESIDE an object means a floor landing NEAR the object, even when "
         "the object itself is on furniture. Use find before land_beside for that target. "
         "Do not add landing if the user only asked to find something. "
-        "Use exact detector labels and zero to three helper labels. "
+        "Use exact detector labels and zero to three helper labels. A first-aid kit is the label medkit. "
         'Example: Find the mouse -> {"status":"ready","goals":[{"action":"find","target":"mouse","helpers":[]}]} '
         'Example: Find the banana and land beside it -> {"status":"ready","goals":['
         '{"action":"find","target":"banana","helpers":[]},'

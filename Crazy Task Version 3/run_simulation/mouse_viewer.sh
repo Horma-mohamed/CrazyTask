@@ -42,4 +42,4 @@ if [[ "$(docker inspect -f '{{.State.Running}}' "$container")" == true ]]; then
 fi
 docker start "$container" >/dev/null
 trap 'docker stop -t 3 "$container" >/dev/null' EXIT
-docker exec -it -e UAV_RUN -e UAV_DETECTOR -e UAV_YOLO_ENDPOINT -e ULTRALYTICS_API_KEY -e UAV_TRIAL="$trial" -e UAV_TARGET -e UAV_SYNC="${UAV_SYNC:-1}" -e UAV_CAMERA_HZ="${UAV_CAMERA_HZ:-2}" -e UAV_CAMERA_SIZE="${UAV_CAMERA_SIZE:-324}" -e UAV_IMAGE_SIZE="${UAV_IMAGE_SIZE:-320}" -e UAV_FIRMWARE=/work/firmware -e UAV_ROS_WS=/work/ws  -e UAV_WINDOWS_OLLAMA=0 -e PYTHONUNBUFFERED=1 "$container" bash "${UAV_CONTAINER_PROJECT:-/uav}/run_simulation/local_mouse.sh"
+docker exec -it -e UAV_RUN -e UAV_RECORD_DATA -e UAV_SCENE -e UAV_MEDKIT_POSE -e UAV_DETECTOR -e UAV_YOLO_ENDPOINT -e ULTRALYTICS_API_KEY -e UAV_TRIAL="$trial" -e UAV_TARGET -e UAV_SYNC="${UAV_SYNC:-1}" -e UAV_CAMERA_HZ="${UAV_CAMERA_HZ:-2}" -e UAV_CAMERA_SIZE="${UAV_CAMERA_SIZE:-324}" -e UAV_IMAGE_SIZE="${UAV_IMAGE_SIZE:-320}" -e UAV_FIRMWARE=/work/firmware -e UAV_ROS_WS=/work/ws  -e UAV_WINDOWS_OLLAMA=0 -e PYTHONUNBUFFERED=1 "$container" bash "${UAV_CONTAINER_PROJECT:-/uav}/run_simulation/local_mouse.sh"

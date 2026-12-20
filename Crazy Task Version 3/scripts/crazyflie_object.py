@@ -14,6 +14,7 @@ import numpy as np
 
 from sklearn.cluster import DBSCAN
 from visualization_tools import plot_3d_clusters, plot_2d_xy_clusters
+import json
 import os
 import time
 from collections import deque
@@ -68,6 +69,7 @@ class CrazyflieObject(Node):
         # Flags for searching
         self.object_found = False
         self.target_position = None
+        self.record_observations = os.getenv("UAV_RECORD_DATA") == "1"
         self.space_scanning = False
         self.searching_flag = False
         self.started_traj = False
@@ -127,6 +129,7 @@ class CrazyflieObject(Node):
         classes_of_hits = []
         self.counter += 1
 
+        observations = []
         target_hit = False
         for box in sorted(boxes_msg.bounding_boxes, key=lambda detection: -detection.probability):
             u_center = int(box.x_center)
@@ -144,6 +147,12 @@ class CrazyflieObject(Node):
                 end=end,
                 ignoreUnknownCells=True,
             )
+            if self.record_observations:
+                observations.append({
+                    "label": box.class_name, "score": round(box.probability, 3),
+                    "pixel_center": [u_center, v_center],
+                    "map_hit_m": end.tolist() if hit_point else None,
+                })
             if hit_point:
                 hit_points.append(end)
                 # Store this in a dictionary keyed by class_name
@@ -166,6 +175,16 @@ class CrazyflieObject(Node):
                 direction_points.append(points_xyz)
 
 
+        if self.record_observations:
+            stamp = boxes_msg.header.stamp
+            print("Observation:", json.dumps({
+                "target": self.target_class,
+                "frame": [stamp.sec, stamp.nanosec],
+                "clock": "host_received" if boxes_msg.header.frame_id == "uav_camera_received" else "camera",
+                "pose_m": origin.tolist(),
+                "roll_pitch_yaw_rad": list(angles),
+                "detections": observations,
+            }), flush=True)
         if target_hit and not self.object_found and not self.space_scanning:
             count = len(self.hit_points_by_class[self.target_class])
             print(f"Target ray hit: {self.target_class}; accepted frame hits={count}", flush=True)

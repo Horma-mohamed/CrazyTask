@@ -108,21 +108,20 @@ if os.environ["UAV_TRIAL"] == "hover":
 text = ET.tostring(model.getroot(), encoding="unicode")
 Path(".local/cf_0.sdf").write_text(text.replace("model://crazyflie/../../../../meshes", meshes.as_uri()))
 PY
+export UAV_SCENE="${UAV_SCENE:-baseline}"
 world="$assets/crazysim_default.sdf"
+scene_args=(--scene "$UAV_SCENE")
 if [[ "${UAV_SYNC:-0}" == 1 ]]; then
     export UAV_CLOCK_FILE="/dev/shm/$GZ_PARTITION"
-    python3 - "$world" <<'PY'
-import os, sys
-from pathlib import Path
-import xml.etree.ElementTree as ET
-Path(os.environ['UAV_CLOCK_FILE']).write_bytes(bytes(4096))
-scene = ET.parse(sys.argv[1])
-scene.find(".//max_step_size").text = "0.001"
-scene.find(".//real_time_factor").text = "0.5"
-scene.write(".local/synced_world.sdf")
-PY
-    world="$root/.local/synced_world.sdf"
+    python3 -c 'import os; from pathlib import Path; Path(os.environ["UAV_CLOCK_FILE"]).write_bytes(bytes(4096))'
+    scene_args+=(--sync)
 fi
+if [[ -n "${UAV_MEDKIT_POSE:-}" ]]; then
+    scene_args+=(--medkit-pose "$UAV_MEDKIT_POSE")
+fi
+python3 scripts/prepare_scene.py "$world" "$root/.local/synced_world.sdf" "${scene_args[@]}"
+world="$root/.local/synced_world.sdf"
+
 pids=()
 start() { setsid "$@" & pids+=("$!"); }
 cleanup() { for pid in "${pids[@]}"; do kill -TERM -- "-$pid" 2>/dev/null || true; done; }
