@@ -1,32 +1,49 @@
 # CrazyTask V3
 
-This simulator project searches a room for one object named by the user. It runs YOLO locally or through a hosted Ultralytics endpoint, uses Qwen to parse the target and choose regions when needed, and projects detections into the room map.
+An embodied drone agent for Gazebo. Give it a natural-language instruction such as **“Find the banana and land beside it.”** Qwen turns the instruction into ordered tool calls. YOLO and the simulator pose provide evidence about where the object is. The flight harness executes the actions and checks the outcome before advancing.
 
-## Run a search
+## What the agent can do
 
-Use WSL and the Gazebo, ROS 2, Crazyswarm2, CrazySim, and Ollama runtime described in [the simulator setup](LOCAL_MOUSE.md). That setup uses a dedicated Docker container. Prepare the matching room assets and map before running a mission.
+| Action | How V3 verifies it |
+| --- | --- |
+| `find` | Runs a direct survey. YOLO detections are matched to the drone's pose and projected into the occupancy map. A target is confirmed when at least three accepted hits form a spatially consistent cluster. |
+| `land_beside` | Uses the confirmed position to choose a clear nearby floor site, flies there, and checks the final touchdown samples. |
 
-For cloud YOLO, export `UAV_YOLO_ENDPOINT` with your deployment's base URL and supply `ULTRALYTICS_API_KEY` using the environment or the private WSL key file described in the setup.
+If the direct survey cannot confirm a target, V3 can use observed landmarks to select regions for inspection. When a goal fails, the mission runner attempts recovery and checks the landing. The supported task scope is object search and landing on the nearby floor. An independent inspection command and landing on furniture are outside that scope.
 
-```bash
-bash run_simulation/mouse_viewer.sh mission "Find the banana"
-```
+## Run the banana mission with the viewer
 
-Set `UAV_DETECTOR=local` for local YOLO11 Nano. Omitting the instruction searches for the computer mouse. Qwen plans ordered find and floor-landing-beside subgoals and advances after
-each measured outcome. The direct survey skips region inspection if it confirms
-the target. Elevated landing is outside the supported actions.
+1. Prepare the CrazySim and Crazyswarm2 runtime in the `uav-mouse-ros` Docker container. The tested setup uses Ubuntu WSL, WSLg, ROS 2 Humble, Gazebo Garden, and Ollama with `qwen3:1.7b`. The prepared room assets and map must match. [Simulator and container setup](LOCAL_MOUSE.md)
+2. In WSL, open the `Crazy Task Version 3` folder. For cloud YOLO, set `UAV_YOLO_ENDPOINT` to the deployment's base URL and supply the API key through `ULTRALYTICS_API_KEY` or the private WSL key file described in the setup. Set `UAV_DETECTOR=local` to use a prepared YOLO11 Nano model instead.
+3. Run the mission. The launcher opens the Gazebo viewer. It uses `/uav` as the project path inside Docker by default. If your checkout is mounted or staged at another container path, export `UAV_CONTAINER_PROJECT` with that path before launching.
 
 ```bash
 bash run_simulation/mouse_viewer.sh mission "Find the banana and land beside it"
 ```
 
-## Source layout
+The launcher writes a log under `.local/` in the container project. Look for `Subgoal outcome`, `Touchdown samples`, and `Mission complete.` to verify the result.
 
-- `crazytask/agent/` interprets the instruction and advances verified subgoals.
-- `crazytask/harness/` runs the mission and handles recovery. `crazytask/tools/` exposes target search and nearby landing to the mission loop.
-- `crazytask/search/` runs the direct survey and regional fallback. The `perception/`, `mapping/`, and `flight/` modules provide detections, occupancy queries, and vehicle execution.
-- `run_simulation/` prepares and launches the scene. The launcher still uses `scripts/main.py` as its mission entry point.
-- `evaluation/` contains stability checks and log export. Run the exporter from this directory tree's root with `python3 -m evaluation.export_evaluation <log> --out <output-directory>`.
+## How the code is organized
+
+| Folder | Responsibility |
+| --- | --- |
+| [Agent](crazytask/agent/) | `planner_agent.py` interprets the task, validates the ordered plan, and decides whether to advance, finish, or abort. `qwen_client.py` handles model calls. |
+| [Harness](crazytask/harness/) and [tools](crazytask/tools/) | `mission_runner.py` dispatches `find_target.py` and `land_beside.py`, records their outcomes, and handles recovery. |
+| [Search](crazytask/search/), [perception](crazytask/perception/), and [mapping](crazytask/mapping/) | Direct surveys, regional fallback, camera detections, and occupancy-map queries. |
+| [Flight](crazytask/flight/) | Drone and ROS integration, path planning, clearance checks, and touchdown verification. |
+| [Simulator launch](run_simulation/) and [evaluation](evaluation/) | Scene preparation, the WSL launcher, stability trials, and log export. The mission entry point is [scripts/main.py](scripts/main.py). |
+
+See the [architecture overview](docs/architecture-overview.png) for the system diagram.
+
+## Evaluation
+
+Earlier V3 viewer runs completed the banana mission in eight flight commands, with touchdown roughly 0.55–0.57 m from the **estimated** banana position. After the source reorganization, Python import checks and the launcher smoke tests passed. The latest viewer rerun reported cloud detection and Qwen timeouts. The search did not confirm the target, and the recovery touchdown missed the harness's verification tolerance.
+
+Export local logs as JSONL episodes and a CSV results table from the project folder:
+
+```bash
+python3 -m evaluation.export_evaluation .local/<run-name>.log --out .local/evaluation
+```
 
 ## Research credit
 
