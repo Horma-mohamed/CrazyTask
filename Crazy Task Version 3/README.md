@@ -39,6 +39,8 @@ See the [architecture overview](docs/architecture-overview.png) for the system d
 
 Earlier V3 viewer runs completed the banana mission in eight flight commands, with touchdown roughly 0.55–0.57 m from the **estimated** banana position. After the source reorganization, Python import checks and the launcher smoke tests passed. The latest viewer rerun reported cloud detection and Qwen timeouts. The search did not confirm the target, and the recovery touchdown missed the harness's verification tolerance.
 
+See the [V3 run index and attempt CSV](evaluation/run-logs/README.md) for the saved test attempts and [earlier prototype excerpts](evaluation/run-logs/prototype-excerpts.md) for SmolVLM, Jevol, and scripted control trials.
+
 Export local logs as JSONL episodes and a CSV results table from the project folder:
 
 ```bash

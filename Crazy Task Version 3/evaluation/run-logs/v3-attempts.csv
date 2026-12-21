@@ -1,0 +1,17 @@
+run_id,batch,instruction,takeoff,flight_commands,target_confirmed,harness_complete,original_request_satisfied,recovery,outcome
+crazytask_v3_banana_beside_agent1,Early V3,Find the banana and land beside it,False,0,,False,False,not logged,rejected before takeoff
+crazytask_v3_banana_beside_agent2,Early V3,Find the banana and land beside it,True,8,banana,True,True,not logged,success
+v3_banana_demo_20261221_014416,Dec 21 report,Find the banana and land beside it,True,8,banana,True,True,not logged,success
+v3_banana_demo_20261221_020800,Dec 21 report,Find the banana and land beside it,True,12,,False,False,not logged,no terminal outcome recorded
+v3_banana_demo_20261221_025146,Dec 21 report,Find the banana and land beside it,True,5,,False,False,not logged,no terminal outcome recorded
+v3_banana_demo_20261221_032305,Dec 21 report,Find the banana and land beside it,True,2,,False,False,not logged,no terminal outcome recorded
+v3_banana_demo_20261221_032847,Dec 21 report,Find the banana and land beside it,True,5,,False,False,not logged,no terminal outcome recorded
+v3_banana_demo_20261221_034019,Dec 21 report,Find the banana and land beside it,True,8,banana,True,True,not logged,success
+v3_banana_demo_20261221_040013,Dec 21 report,Find the zebra puppet and land beside it on top og the bed,True,8,zebra,True,False,not logged,partial: zebra confirmed; nearby floor landing only
+v3_banana_demo_20261221_042830,Dec 21 report,Find the zebra puppet and land beside it on top og the bed,True,2,,False,False,not logged,no terminal outcome recorded
+v3_banana_demo_20261221_043457,Dec 21 report,Find the zebra puppet and land beside it on top og the bed,True,7,,False,False,verified,failed: target unconfirmed
+v3_banana_demo_20261221_045918,Dec 21 report,Find the zebra puppet and land beside it on top og the bed,True,8,zebra,True,False,not logged,partial: zebra confirmed; nearby floor landing only
+v3_banana_demo_20261221_051546,Dec 21 report,Find the Guitar and Inspect it,True,2,,False,False,not logged,unfinished: guitar mapped to giraffe
+v3_banana_demo_20261221_051928,Dec 21 report,Find the Guitar and Inspect it,True,70,,False,False,verified,failed: guitar mapped to giraffe
+v3_reorganized_banana_20261221_065314,Reorganization check,Find the banana and land beside it,True,7,,False,False,verified,failed: regional fallback import
+v3_reorganized_banana_20261221_071930,Reorganization check,Find the banana and land beside it,True,7,,False,False,unverified,failed: target unconfirmed
